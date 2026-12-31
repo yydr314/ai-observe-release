@@ -1,0 +1,108 @@
+name: claude-observability
+
+services:
+  alloy:
+    image: grafana/alloy:latest
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy
+      - --config.format=otelcol
+      - /etc/alloy/alloy.yaml
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:12345:12345"
+    volumes:
+      - type: bind
+        source: ./config/alloy.yaml
+        target: /etc/alloy/alloy.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - alloy-data:/var/lib/alloy
+    depends_on:
+      - mimir
+      - tempo
+      - loki
+    restart: unless-stopped
+
+  mimir:
+    image: grafana/mimir:latest
+    user: "0:0"
+    command:
+      - -config.file=/etc/mimir/mimir.yaml
+    ports:
+      - "127.0.0.1:9009:9009"
+    volumes:
+      - type: bind
+        source: ./config/mimir.yaml
+        target: /etc/mimir/mimir.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - mimir-data:/data
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:latest
+    user: "0:0"
+    command:
+      - -config.file=/etc/tempo/tempo.yaml
+    ports:
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - type: bind
+        source: ./config/tempo.yaml
+        target: /etc/tempo/tempo.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - tempo-data:/var/tempo
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:latest
+    user: "0:0"
+    command:
+      - -config.file=/etc/loki/loki.yaml
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - type: bind
+        source: ./config/loki.yaml
+        target: /etc/loki/loki.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - loki-data:/loki
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - type: bind
+        source: ./config/grafana-datasources.yaml
+        target: /etc/grafana/provisioning/datasources/datasources.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - mimir
+      - tempo
+      - loki
+    restart: unless-stopped
+
+volumes:
+  alloy-data:
+  mimir-data:
+  tempo-data:
+  loki-data:
+  grafana-data:
